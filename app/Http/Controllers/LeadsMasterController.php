@@ -16,6 +16,9 @@ use Carbon\Carbon;
 
 class LeadsMasterController extends Controller
 {
+    private const PRIORITY_6M_MIN_TOTAL = 10000000;
+    private const PRIORITY_6M_MIN_FREQ  = 3;
+
     /**
      * Show the leads master view
      */
@@ -163,7 +166,15 @@ class LeadsMasterController extends Controller
                 return $row->regional ?? '-';
             })
             ->addColumn('company_name', function ($row) {
-                return $row->company_name ?? '-';
+                $name = e($row->company_name ?? '-');
+                $isCvsr = strtoupper(trim((string) ($row->user_role ?? ''))) === 'CVSR';
+                $total6m = (float) ($row->topup_6m_total ?? 0);
+                $freq6m  = (int) ($row->topup_6m_count ?? 0);
+                if ($isCvsr && $total6m >= self::PRIORITY_6M_MIN_TOTAL && $freq6m >= self::PRIORITY_6M_MIN_FREQ) {
+                    $title = 'Prioritas: ' . $freq6m . 'x top up (Rp ' . number_format($total6m, 0, ',', '.') . ') dalam 6 bulan terakhir';
+                    return '<i class="fas fa-star text-warning mr-1" data-toggle="tooltip" title="' . e($title) . '"></i> <strong>' . $name . '</strong>';
+                }
+                return $name;
             })
             ->addColumn('email', function ($row) {
                 return $row->email ?? '-';
@@ -895,6 +906,17 @@ class LeadsMasterController extends Controller
             ->whereYear('tgl_transaksi', $year)
             ->groupBy('email_client');
 
+        $sixMonthsAgo = now()->subMonths(6)->startOfMonth()->toDateString();
+        $topup6mSubquery = DB::table('report_balance_top_up as rbt6')
+            ->select(
+                DB::raw('LOWER(TRIM(email_client)) as email_key'),
+                DB::raw('SUM(CAST(total_settlement_klien AS DECIMAL(15,2))) as topup_6m_total'),
+                DB::raw('COUNT(*) as topup_6m_count')
+            )
+            ->where('tgl_transaksi', '>=', $sixMonthsAgo)
+            ->where('total_settlement_klien', '>', 0)
+            ->groupBy(DB::raw('LOWER(TRIM(email_client))'));
+
         // Subquery saldo utama berdasarkan reg_id (leads_master) = id_user (saldo_users)
         $saldoUtamaSubquery = DB::table('saldo_users as su')
             ->select(
@@ -908,6 +930,13 @@ class LeadsMasterController extends Controller
                 'rbt',
                 function ($join) {
                     $join->on(DB::raw('LOWER(rbt.email_client)'), '=', DB::raw('LOWER(leads_master.email)'));
+                }
+            )
+            ->leftJoinSub(
+                $topup6mSubquery,
+                'rbt6',
+                function ($join) {
+                    $join->on('rbt6.email_key', '=', DB::raw('LOWER(TRIM(leads_master.email))'));
                 }
             )
             ->leftJoinSub(
@@ -938,6 +967,8 @@ class LeadsMasterController extends Controller
                 'leads_master.created_at',
                 'leads_master.updated_at',
                 DB::raw('COALESCE(rbt.total_settlement_klien, 0) as total_settlement_klien'),
+                DB::raw('COALESCE(rbt6.topup_6m_total, 0) as topup_6m_total'),
+                DB::raw('COALESCE(rbt6.topup_6m_count, 0) as topup_6m_count'),
                 DB::raw('COALESCE(su.saldo_utama, 0) as saldo_utama')
             )
             ->orderBy('leads_master.id');
@@ -971,6 +1002,8 @@ class LeadsMasterController extends Controller
                         'remarks' => $lead->remarks,
                         'flag_event' => $lead->flag_event,
                         'total_settlement_klien' => $lead->total_settlement_klien,
+                        'topup_6m_total' => $lead->topup_6m_total,
+                        'topup_6m_count' => $lead->topup_6m_count,
                         'saldo_utama' => $lead->saldo_utama,
                         'created_at' => $lead->created_at,
                         'updated_at' => $lead->updated_at,
