@@ -24,6 +24,24 @@ class LeadsMasterController extends Controller
     public function index()
     {
         logUserLogin();
+        \Illuminate\Support\Facades\Cache::remember('sync_topup_6m_leads', 300, function () {
+            try {
+                DB::statement("
+                    UPDATE detail_leads_summary dls
+                    INNER JOIN (
+                        SELECT email_client, SUM(total_settlement_klien) AS total, COUNT(*) AS freq
+                        FROM report_balance_top_up
+                        WHERE tgl_transaksi >= DATE_FORMAT(DATE_SUB(CURDATE(), INTERVAL 6 MONTH), '%Y-%m-01')
+                          AND email_client IS NOT NULL
+                          AND total_settlement_klien > 0
+                        GROUP BY email_client
+                    ) rbt6 ON dls.email = rbt6.email_client
+                    SET dls.topup_6m_total = rbt6.total,
+                        dls.topup_6m_count = rbt6.freq
+                ");
+            } catch (\Throwable $e) {}
+            return true;
+        });
         return view('leads-master.index', [
             'canvassers' => auth()->user()->role === 'Admin'
                 ? Cache::remember('users_list_leads_with_am_v2', 300, fn() => User::whereIn('role', ['cvsr', 'PH', 'AM'])->orderBy('name')->get())
@@ -1007,15 +1025,15 @@ class LeadsMasterController extends Controller
             UPDATE detail_leads_summary dls
             INNER JOIN (
                 SELECT
-                    LOWER(TRIM(email_client)) AS email_key,
-                    SUM(CAST(total_settlement_klien AS DECIMAL(15,2))) AS total,
+                    email_client,
+                    SUM(total_settlement_klien) AS total,
                     COUNT(*) AS freq
                 FROM report_balance_top_up
                 WHERE tgl_transaksi >= DATE_FORMAT(DATE_SUB(CURDATE(), INTERVAL 6 MONTH), '%Y-%m-01')
                   AND email_client IS NOT NULL
                   AND total_settlement_klien > 0
-                GROUP BY LOWER(TRIM(email_client))
-            ) rbt6 ON LOWER(TRIM(dls.email)) = rbt6.email_key
+                GROUP BY email_client
+            ) rbt6 ON dls.email = rbt6.email_client
             SET dls.topup_6m_total = rbt6.total,
                 dls.topup_6m_count = rbt6.freq
         ");
