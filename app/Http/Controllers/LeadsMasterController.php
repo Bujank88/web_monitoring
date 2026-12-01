@@ -19,6 +19,9 @@ class LeadsMasterController extends Controller
     private const PRIORITY_6M_MIN_TOTAL = 10000000;
     private const PRIORITY_6M_MIN_FREQ  = 3;
 
+    private const PRIORITY_6M_MIN_TOTAL = 10000000;
+    private const PRIORITY_6M_MIN_FREQ  = 3;
+
     /**
      * Show the leads master view
      */
@@ -80,6 +83,7 @@ class LeadsMasterController extends Controller
                     END as rekomendasi_sort
                 ")
             )
+            ->orderByRaw('CASE WHEN UPPER(TRIM(COALESCE(filter_user.role, ""))) = "CVSR" AND COALESCE(dls.topup_6m_total, 0) >= ? AND COALESCE(dls.topup_6m_count, 0) >= ? THEN 1 ELSE 0 END DESC', [self::PRIORITY_6M_MIN_TOTAL, self::PRIORITY_6M_MIN_FREQ])
             ->orderByRaw('CASE WHEN UPPER(TRIM(COALESCE(filter_user.role, ""))) = "CVSR" AND COALESCE(dls.topup_6m_total, 0) >= ? AND COALESCE(dls.topup_6m_count, 0) >= ? THEN 1 ELSE 0 END DESC', [self::PRIORITY_6M_MIN_TOTAL, self::PRIORITY_6M_MIN_FREQ])
             ->orderBy('dls.total_settlement_klien', 'desc')
             ->orderBy('dls.saldo_utama', 'desc');
@@ -255,7 +259,7 @@ class LeadsMasterController extends Controller
 
                 return '<span class="badge badge-danger">Push Topup</span>';
             })
-            ->rawColumns(['aksi', 'status', 'data_type', 'rekomendasi', 'company_name'])
+            ->rawColumns(['aksi', 'status', 'data_type', 'rekomendasi', 'company_name', 'company_name'])
             ->make(true);
     }
 
@@ -276,6 +280,7 @@ class LeadsMasterController extends Controller
                 'dls.total_settlement_klien',
                 'dls.saldo_utama'
             )
+            ->orderByRaw('CASE WHEN UPPER(TRIM(COALESCE(filter_user.role, ""))) = "CVSR" AND COALESCE(dls.topup_6m_total, 0) >= ? AND COALESCE(dls.topup_6m_count, 0) >= ? THEN 1 ELSE 0 END DESC', [self::PRIORITY_6M_MIN_TOTAL, self::PRIORITY_6M_MIN_FREQ])
             ->orderByRaw('CASE WHEN UPPER(TRIM(COALESCE(filter_user.role, ""))) = "CVSR" AND COALESCE(dls.topup_6m_total, 0) >= ? AND COALESCE(dls.topup_6m_count, 0) >= ? THEN 1 ELSE 0 END DESC', [self::PRIORITY_6M_MIN_TOTAL, self::PRIORITY_6M_MIN_FREQ])
             ->orderBy('dls.total_settlement_klien', 'desc')
             ->orderBy('dls.saldo_utama', 'desc');
@@ -1000,6 +1005,31 @@ class LeadsMasterController extends Controller
                 }
             }, 'leads_master.id', 'leads_master_id');
         });
+
+        // Hitung agregasi topup 6 bulan secara terpisah di luar transaksi utama agar ringan
+        $sixMonthsAgo = now()->subMonths(6)->startOfMonth()->toDateString();
+        $topupRows = DB::table('report_balance_top_up')
+            ->where('tgl_transaksi', '>=', $sixMonthsAgo)
+            ->whereNotNull('email_client')
+            ->where('total_settlement_klien', '>', 0)
+            ->groupBy(DB::raw('LOWER(TRIM(email_client))'))
+            ->select(
+                DB::raw('LOWER(TRIM(email_client)) as email_key'),
+                DB::raw('SUM(CAST(total_settlement_klien AS DECIMAL(15,2))) as total'),
+                DB::raw('COUNT(*) as freq')
+            )
+            ->get();
+
+        foreach ($topupRows->chunk(200) as $chunk) {
+            foreach ($chunk as $r) {
+                DB::table('detail_leads_summary')
+                    ->whereRaw('LOWER(TRIM(email)) = ?', [$r->email_key])
+                    ->update([
+                        'topup_6m_total' => $r->total,
+                        'topup_6m_count' => $r->freq,
+                    ]);
+            }
+        }
 
         // Update agregasi topup 6 bulan secara terpisah agar ringan dan anti-timeout
         $sixMonthsAgo = now()->subMonths(6)->startOfMonth()->toDateString();

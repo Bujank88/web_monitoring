@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
@@ -21,7 +21,12 @@ return new class extends Migration
     public function down(): void
     {
         Schema::table('detail_leads_summary', function (Blueprint $table) {
-            $table->dropColumn(['topup_6m_total', 'topup_6m_count']);
+            if (Schema::hasColumn('detail_leads_summary', 'topup_6m_count')) {
+                $table->dropColumn('topup_6m_count');
+            }
+            if (Schema::hasColumn('detail_leads_summary', 'topup_6m_total')) {
+                $table->dropColumn('topup_6m_total');
+            }
         });
     }
 };
