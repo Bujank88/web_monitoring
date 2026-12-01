@@ -368,6 +368,7 @@ $(function () {
         serverSide: true,
         searching: true,
         responsive: true,
+        order: [],
         ajax: {
             url: "{{ route('leads-master.data') }}",
             data: function (d) {
