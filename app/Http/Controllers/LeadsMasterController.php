@@ -18,11 +18,7 @@ class LeadsMasterController extends Controller
 {
     private const PRIORITY_6M_MIN_TOTAL = 10000000;
     private const PRIORITY_6M_MIN_FREQ  = 3;
-
-    private const PRIORITY_6M_MIN_TOTAL = 10000000;
-    private const PRIORITY_6M_MIN_FREQ  = 3;
-
-    /**
+/**
      * Show the leads master view
      */
     public function index()
