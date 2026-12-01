@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 
 namespace App\Http\Controllers;
 
@@ -16,7 +16,7 @@ use Carbon\Carbon;
 
 class LeadsMasterController extends Controller
 {
-    private const PRIORITY_6M_MIN_TOTAL = 10000000;
+    private const PRIORITY_6M_MIN_TOTAL = 5000000;
     private const PRIORITY_6M_MIN_FREQ  = 3;
 /**
      * Show the leads master view
@@ -101,7 +101,7 @@ class LeadsMasterController extends Controller
             ->orderBy('dls.total_settlement_klien', 'desc')
             ->orderBy('dls.saldo_utama', 'desc');
 
-        // 🔐 Filter berdasarkan role
+        // ðŸ” Filter berdasarkan role
         $user = auth()->user();
         $roleUpper = strtoupper(trim((string) $user->role));
 
@@ -123,7 +123,7 @@ class LeadsMasterController extends Controller
         }
 
         // =======================
-        // 🔍 FILTER DARI DATATABLE
+        // ðŸ” FILTER DARI DATATABLE
         // =======================
         if ($request->regional) {
             $query->where('dls.regional', $request->regional);
@@ -300,7 +300,7 @@ class LeadsMasterController extends Controller
             ->orderBy('dls.saldo_utama', 'desc');
 
 
-        // 🔐 ROLE
+        // ðŸ” ROLE
         if (auth()->user()->hasRole('KAM')) {
             $query->where('filter_user.role', 'cvsr');
         } elseif (auth()->user()->hasRole('AM Leader')) {
@@ -1149,7 +1149,7 @@ class LeadsMasterController extends Controller
     }
     public function syncLeadsFromTopUp()
     {
-        // 1️⃣ Referral code yang valid
+        // 1ï¸âƒ£ Referral code yang valid
         $validReferralCodes = [
             'EXTRA1','EXTRA2','EXTRA3','EXTRA4','EXTRA5','EXTRA6','EXTRA7',
             'EXTRA8','EXTRA9','EXTRA10','EXTRA11','EXTRA12','EXTRA13','EXTRA14','EXTRA15',
@@ -1164,7 +1164,7 @@ class LeadsMasterController extends Controller
             'AREA3DS3','AREA3DS4','AREA3DS5','AREA3DS6','AREA3DS7','AREA3DS8','AREA3DS8',
         ];
 
-        // 2️⃣ Ambil data top up + referral_code user
+        // 2ï¸âƒ£ Ambil data top up + referral_code user
         $topUps = DB::table('report_balance_top_up as r')
             ->join('users as u', 'u.referral_code', '=', 'r.voucher_code')
             ->whereIn(DB::raw('UPPER(u.referral_code)'), $validReferralCodes)
@@ -1180,7 +1180,7 @@ class LeadsMasterController extends Controller
             
         foreach ($topUps as $topUp) {
             
-            // 3️⃣ CEK EMAIL — kalau sudah ada, skip
+            // 3ï¸âƒ£ CEK EMAIL â€” kalau sudah ada, skip
             $emailExists = LeadsMaster::where('email', $topUp->email_client)->exists();
             if ($emailExists) {
                 continue;
@@ -1193,7 +1193,7 @@ class LeadsMasterController extends Controller
                 continue;
             }
             
-            // 4️⃣ Insert ke leads_master
+            // 4ï¸âƒ£ Insert ke leads_master
             LeadsMaster::create([
                 'user_id'        => $topUp->user_id,
                 'source_id'      => null,
